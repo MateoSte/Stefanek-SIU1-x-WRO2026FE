@@ -1,13 +1,15 @@
 // =====================================================================
 //  kinematika.ino  -  Controlled C.H.A.O.S. v2
-//  Gibanja za projekt SIU1 (Uvod u kinematiku). Mjesto: tests/kinematika/
+//  Gibanja za projekt SIU1 (Uvod u kinematiku). Mjesto: kinematika/ (u korijenu repozitorija)
 //
 //  Gibanje se bira brojem pritisaka tipke START:
 //    1x  jednoliko pravocrtno
 //    2x  jednoliko ubrzano, pa odmah jednoliko usporeno (bez stajanja)
 //    3x  kruzno
 //    4x  slozeno (ubrzaj - ravno - zavoj 90 - ravno - uspori)
-//  Nakon zadnjeg pritiska robot ceka 3 s (makni ruku), kalibrira ziroskop (1 s)
+//  NEMA posebnog pritiska za start: vec prvi pritisak se broji.
+//  Nakon zadnjeg pritiska robot ceka 3 s, prednjim kotacima "mahne" onoliko puta
+//  koje je gibanje odabrano, kalibrira ziroskop (1 s; makni ruku, robot miruje)
 //  i krece. Tijekom voznje pritisak tipke = STOP. Nakon voznje opet ceka pritiske.
 //  Za 5 razlicitih slucajeva promijeni postavke ispod i ponovno ucitaj kod.
 // =====================================================================
@@ -142,7 +144,7 @@ void holdHeading(float target) { steerTo(STEER_CENTER + KP_HEADING * (yawDeg - t
 void endRun() {
   brake(); delay(300); motorOff();
   steerTo(STEER_CENTER);
-  Serial.printf("Gotovo: %.0f mm u %.2f s\n", runMm(), (millis() - runT0) / 1000.0);
+  Serial.printf("Gotovo: %.0f mm u %.2f s (impulsi enkodera: %ld)\n", runMm(), (millis() - runT0) / 1000.0, encFilt - encStart);
   while (buttonDown()) delay(5);      // ako je STOP bio tipkom, pricekaj da se pusti
   delay(100);
 }
@@ -210,10 +212,21 @@ void setup() {
   Wire.begin(I2C_SDA, I2C_SCL, I2C_FREQ);
   mpuWrite(0x6B, 0x00); mpuWrite(0x1A, 0x03); mpuWrite(0x1B, 0x08);
   Serial.println("\n=== kinematika === 1x jednoliko | 2x ubrzano/usporeno | 3x kruzno | 4x slozeno");
+  Serial.printf("Pinovi motora: PWMA %d  AIN1 %d  AIN2 %d  STBY %d\n", PWMA, AIN1, AIN2, STBY);
+}
+
+// Potvrda odabira: prednji kotaci n puta lijevo-ravno (1x = jednoliko ... 4x = slozeno).
+void showMode(int n) {
+  for (int i = 0; i < n; i++) {
+    steerTo(STEER_LEFT);   delay(250);
+    steerTo(STEER_CENTER); delay(250);
+  }
 }
 
 void loop() {
   int n = countPresses();
+  Serial.printf("Odabrano gibanje %d\n", n);
+  if (n >= 1 && n <= 4) showMode(n);
   switch (n) {
     case 1: jednoliko(); break;
     case 2: ubrzanoUsporeno(); break;
